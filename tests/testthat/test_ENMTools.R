@@ -327,4 +327,23 @@ test_that("hypervolume model objects work", {
 })
 
 
+test_that("tabpfn model objects work", {
+  skip_if_not_installed("reticulate")
+  skip_if(!reticulate::py_module_available("tabpfn"),
+          "TabPFN Python not available")
+  skip_on_cran()
+
+  # Use minimal settings for CPU speed: cropped + aggregated raster, 2 estimators
+  env.small <- terra::crop(euro.worldclim[[1:2]], terra::ext(-5, 5, 40, 45))
+  env.small <- terra::aggregate(env.small, fact = 4, fun = "mean")
+  cyreni.tabpfn <- enmtools.tabpfn(cyreni, env.small,
+                                    test.prop = 0.2, nback = 50,
+                                    n.estimators = 2L, bg.source = "env")
+  expect_enmtools_model(cyreni.tabpfn)
+  expect_true(inherits(cyreni.tabpfn, "enmtools.tabpfn"))
+  p <- plot(cyreni.tabpfn)
+  expect_s3_class(p, "ggplot")
+  expect_output(print(cyreni.tabpfn, plot = FALSE))
+})
+
 

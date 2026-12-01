@@ -7,7 +7,8 @@
 #' @param model A character string specifying the desired model, or a `parsnip`
 #' model definition for any model with `mode = "classification"`. Default is
 #' "glm". If a character string, choices are the standard ENMTools models:
-#' `c("glm", "bc", "dm", "dm.dismo", "gam", "rf", "rf.ranger", "maxnet", "hypervolume")`
+#' `c("glm", "bc", "dm", "dm.dismo", "gam", "rf", "rf.ranger", "maxnet", "hypervolume", "tabpfn")`.
+#' Java Maxent models are not fitted through `enmtools.tidy()`; use [enmtools.maxent()] instead.
 #' @param test.prop Proportion of data to withhold randomly for model evaluation, or "block" for spatially structured evaluation.
 #' @param eval Determines whether model evaluation should be done.  Turned on by default, but moses turns it off to speed things up.
 #' @param nback Number of background points to draw from range or env, if background points aren't provided
@@ -40,8 +41,12 @@ enmtools.tidy <- function(species, env, f = NULL, model = "glm", test.prop = 0, 
 
   notes <- NULL
 
+  if(is.character(model) && model %in% c("maxent", "mx")){
+    stop("Java Maxent models are not fitted through enmtools.tidy().  Use enmtools.maxent() instead, or model = \"maxnet\" for Maxnet models.", call. = FALSE)
+  }
+
   if("legacy" %in% c(names(list(...)), names(model.args))){
-    stop("The legacy argument was removed in ENMTools 2.0.  All models are now fitted through tidymodels.", call. = FALSE)
+    stop("The legacy argument was removed in ENMTools 2.0.  All models except Java Maxent are now fitted through tidymodels.", call. = FALSE)
   }
 
   if("step" %in% names(model.args)){
@@ -402,6 +407,7 @@ enmtools.tidy <- function(species, env, f = NULL, model = "glm", test.prop = 0, 
            maxnet = "enmtools.maxnet",
            hypervolume = "enmtools.hypervolume",
            hv = "enmtools.hypervolume",
+           tabpfn = "enmtools.tabpfn",
            NULL)
   } else {
     NULL
@@ -544,7 +550,8 @@ choose.model <- function(model, args = list(), ...) {
          dm.dismo = pres.only.sdm(engine = "dismo.domain"),
          hv = pres.only.sdm(engine = "hypervolume"),
          hypervolume = pres.only.sdm(engine = "hypervolume"),
-         maxnet = maxnet.sdm())
+         maxnet = maxnet.sdm(),
+         tabpfn = tabpfn.sdm())
   if(length(args) > 0) {
     m <- parsnip::set_args(m, !!!args)
   }
@@ -1145,6 +1152,284 @@ make.maxnet.sdm <- function() {
   )
 }
 
+#' Wrapper function for TabPFN classifier
+#'
+#' Wraps the TabPFN Python package for use in a `parsnip` model specification.
+#' Uses SDM subsampling: each ensemble estimator sees all presences plus a
+#' balanced random sample of absences, passed via TabPFN's native
+#' `SUBSAMPLE_SAMPLES` inference config.  The subsamples are drawn using R's
+#' random number generator, so results can be made reproducible with [set.seed()].
+#' Mostly for internal use. Exported so it works properly with parallel computation in `tidymodels`.
+#'
+#' @param x Matrix or data.frame of environmental variables at points
+#' @param y Single column matrix or data.frame containing a two-level factor
+#' @param backend Character. Either "local" or "api".
+#' @param model.path Character. Model path: "tabpfn-v2-classifier-v2_default.ckpt" (default, ungated),
+#'   a finetuned model name (e.g. "sdm-finetuned-nonspatial"), or a file path to a .ckpt checkpoint.
+#' @param device Character. Device for computation: "auto", "cuda", or "cpu".
+#' @param n.estimators Integer. Number of ensemble estimators (default 16).
+#' @param softmax.temperature Numeric. Softmax temperature for predictions (default 0.9).  Used by the local backend.
+#' @param balance.probabilities Logical. Whether to balance class probabilities (default TRUE).
+#' @param average.before.softmax Logical. Whether to average before softmax (default TRUE).
+#' @param ensemble.subsamples Integer or NULL. Number of subsamples for API manual ensembling.
+#' @param ... Additional arguments (ignored).
+#'
+#' @return A list with class "tabpfn.fit" containing the fitted model and metadata.
+#' @export
+tabpfn.bridge <- function(x, y, backend = "local",
+                          model.path = "tabpfn-v2-classifier-v2_default.ckpt",
+                          device = "auto", n.estimators = 16L,
+                          softmax.temperature = 0.9,
+                          balance.probabilities = TRUE,
+                          average.before.softmax = TRUE,
+                          ensemble.subsamples = NULL, ...) {
+
+  # Convert factor to 0/1 integer
+  if (is.data.frame(y) || is.matrix(y)) {
+    y.vec <- y[[1]]
+  } else {
+    y.vec <- y
+  }
+  y.int <- as.integer(y.vec) - 1L
+  X <- as.matrix(x)
+
+  if (backend == "local") {
+    reticulate::py_require("tabpfn")
+    np <- reticulate::import("numpy")
+    tabpfn <- reticulate::import("tabpfn")
+
+    # Create SDM subsample indices: all presences + balanced absences per estimator
+    pres.idx <- which(y.int == 1L) - 1L  # 0-indexed for Python
+    abs.idx <- which(y.int == 0L) - 1L
+    n.pres <- length(pres.idx)
+
+    subsample.indices <- lapply(seq_len(n.estimators), function(i) {
+      sampled.abs <- abs.idx[sample.int(length(abs.idx), min(n.pres, length(abs.idx)))]
+      idx <- sample(c(pres.idx, sampled.abs))  # Shuffle
+      as.integer(idx)
+    })
+
+    clf <- tabpfn$TabPFNClassifier(
+      model_path = model.path,
+      device = device,
+      n_estimators = as.integer(n.estimators),
+      softmax_temperature = softmax.temperature,
+      inference_config = list("SUBSAMPLE_SAMPLES" = subsample.indices),
+      balance_probabilities = balance.probabilities,
+      average_before_softmax = average.before.softmax,
+      ignore_pretraining_limits = TRUE,
+      random_state = 42L
+    )
+    clf$fit(reticulate::r_to_py(X), np$array(y.int))
+
+    result <- list(
+      clf = clf,
+      backend = "local"
+    )
+
+  } else if (backend == "api") {
+    reticulate::py_require("tabpfn_client")
+    tabpfn.client <- reticulate::import("tabpfn_client")
+    np <- reticulate::import("numpy")
+
+    token <- Sys.getenv("TABPFN_ACCESS_TOKEN")
+    if (token == "") {
+      stop("TabPFN API token not found. Set your token by adding to your .Renviron file:\n",
+           "  TABPFN_ACCESS_TOKEN=your_token_here\n\n",
+           "Get a token at: https://tabpfn.com",
+           call. = FALSE)
+    }
+    tabpfn.client$config$set_access_token(token)
+
+    clf <- tabpfn.client$TabPFNClassifier(
+      model_path = "v2.5_large-samples",
+      ignore_pretraining_limits = TRUE,
+      random_state = 42L
+    )
+
+    if (!is.null(ensemble.subsamples)) {
+      # Store training data for ensemble prediction
+      result <- list(
+        clf = clf,
+        tabpfn.client = tabpfn.client,
+        X.train = X,
+        y.train = y.int,
+        ensemble.subsamples = as.integer(ensemble.subsamples),
+        backend = "api.ensemble"
+      )
+    } else {
+      clf$fit(reticulate::r_to_py(X), np$array(y.int))
+      result <- list(
+        clf = clf,
+        backend = "api"
+      )
+    }
+
+  } else {
+    stop("Unknown TabPFN backend: '", backend, "'. Use 'local' or 'api'.",
+         call. = FALSE)
+  }
+
+  class(result) <- "tabpfn.fit"
+  result
+}
+
+#' Prediction helper for TabPFN objects
+#'
+#' Helper function for predicting from TabPFN fit objects in the tidymodels framework.
+#'
+#' @param object A tabpfn.fit object
+#' @param newdata Data frame or matrix of new points to predict
+#'
+#' @return Numeric vector of predicted presence probabilities.
+#' @export
+tabpfn.predict <- function(object, newdata) {
+  np <- reticulate::import("numpy")
+  newdata.mat <- as.matrix(newdata)
+
+  if (object$backend %in% c("local", "api")) {
+    # Local backend (pretrained or finetuned) or API without ensemble: direct predict_proba
+    proba <- object$clf$predict_proba(reticulate::r_to_py(newdata.mat))
+    proba <- as.matrix(proba)
+    return(proba[, 2])
+
+  } else if (object$backend == "api.ensemble") {
+    # API with manual ensembling
+    n.subs <- object$ensemble.subsamples
+    X.train <- object$X.train
+    y.train <- object$y.train
+
+    pres.idx <- which(y.train == 1L)
+    abs.idx <- which(y.train == 0L)
+
+    all.preds <- matrix(0, nrow = nrow(newdata.mat), ncol = n.subs)
+
+    for (i in seq_len(n.subs)) {
+      # Subsample: all presences + random subset of absences
+      sub.abs <- abs.idx[sample.int(length(abs.idx), min(length(abs.idx), length(pres.idx)))]
+      sub.idx <- c(pres.idx, sub.abs)
+
+      sub.clf <- object$tabpfn.client$TabPFNClassifier(
+        model_path = "v2.5_large-samples",
+        ignore_pretraining_limits = TRUE,
+        random_state = as.integer(42L + i)
+      )
+      sub.clf$fit(
+        reticulate::r_to_py(X.train[sub.idx, , drop = FALSE]),
+        np$array(y.train[sub.idx])
+      )
+      proba <- as.matrix(sub.clf$predict_proba(reticulate::r_to_py(newdata.mat)))
+      all.preds[, i] <- proba[, 2]
+    }
+
+    return(rowMeans(all.preds))
+
+  } else {
+    stop("Unknown TabPFN backend in predict: '", object$backend, "'",
+         call. = FALSE)
+  }
+}
+
+#' `parsnip` Model specification for TabPFN species distribution models
+#'
+#' @details TabPFN is a pre-trained tabular foundation model that can be used
+#'   for species distribution modeling. Supports local pretrained, local
+#'   finetuned, and cloud API backends.
+#'
+#' @param mode A single character string for the type of model.
+#'   The only possible value for this model is "classification".
+#' @param engine A single character string specifying what computational engine
+#'   to use for fitting. The only engine available is "tabpfn".
+#'
+#' @inherit parsnip::logistic_reg return
+#' @export
+tabpfn.sdm <- function(mode = "classification", engine = "tabpfn") {
+  if (mode != "classification") {
+    stop("`mode` should be 'classification'")
+  }
+
+  parsnip::new_model_spec(
+    "tabpfn.sdm",
+    args = NULL,
+    eng_args = NULL,
+    mode = mode,
+    method = NULL,
+    engine = engine
+  )
+}
+
+make.tabpfn.sdm <- function() {
+  parsnip::set_new_model("tabpfn.sdm")
+  parsnip::set_model_mode(model = "tabpfn.sdm", mode = "classification")
+  parsnip::set_model_engine(
+    "tabpfn.sdm",
+    mode = "classification",
+    eng = "tabpfn"
+  )
+
+  parsnip::set_dependency("tabpfn.sdm", eng = "tabpfn", pkg = "reticulate")
+  parsnip::set_dependency("tabpfn.sdm", eng = "tabpfn", pkg = "ENMTools")
+
+  parsnip::set_fit(
+    model = "tabpfn.sdm",
+    eng = "tabpfn",
+    mode = "classification",
+    value = list(
+      interface = "matrix",
+      data = c(x = "x", y = "y"),
+      protect = c("x", "y"),
+      func = c(pkg = "ENMTools", fun = "tabpfn.bridge"),
+      defaults = list(
+        backend = "local",
+        model.path = "tabpfn-v2-classifier-v2_default.ckpt",
+        device = "auto",
+        n.estimators = 16L,
+        softmax.temperature = 0.9,
+        balance.probabilities = TRUE,
+        average.before.softmax = TRUE,
+        ensemble.subsamples = NULL
+      )
+    )
+  )
+
+  parsnip::set_encoding(
+    model = "tabpfn.sdm",
+    eng = "tabpfn",
+    mode = "classification",
+    options = list(
+      predictor_indicators = "none",
+      compute_intercept = FALSE,
+      remove_intercept = FALSE,
+      allow_sparse_x = FALSE
+    )
+  )
+
+  tabpfn.prob.info <-
+    list(
+      pre = NULL,
+      post = function(x, object) {
+        cnames <- paste0(".pred_", object$lvl)
+        probs <- as.numeric(x)
+        res <- data.frame(pred.0 = 1 - probs, pred.1 = probs)
+        colnames(res) <- cnames
+        res
+      },
+      func = c(pkg = "ENMTools", fun = "tabpfn.predict"),
+      args = list(
+        object = quote(object$fit),
+        newdata = quote(new_data)
+      )
+    )
+
+  parsnip::set_pred(
+    model = "tabpfn.sdm",
+    eng = "tabpfn",
+    mode = "classification",
+    type = "prob",
+    value = tabpfn.prob.info
+  )
+}
+
 #' Reexported functions from other packages
 #'
 #' [recipes::recipe()]
@@ -1244,6 +1529,7 @@ model.label <- function(model){
                                          hypervolume = "Hypervolume",
                                          engine),
                   maxnet.sdm = "Maxnet",
+                  tabpfn.sdm = "TabPFN",
                   logistic_reg = if(engine == "glm") "GLM" else paste0("GLM (", engine, ")"),
                   gen_additive_mod = "GAM",
                   rand_forest = if(engine == "ranger") "Random forest (ranger)" else "Random forest",

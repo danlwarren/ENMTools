@@ -27,6 +27,12 @@
 #' aranica <- iberolacerta.clade$species$aranica
 #' rangebreak.linear(cyreni, aranica, env = euro.worldclim, type = "glm",
 #' f= pres ~ bio1 + bio12, nreps = 10)
+#'
+#' # Any parsnip classification model can be used with type = "tidy", here a
+#' # decision tree from the rpart package
+#' rangebreak.linear(cyreni, aranica, env = euro.worldclim, type = "tidy",
+#' model = parsnip::decision_tree(mode = "classification"),
+#' f = pres ~ bio1 + bio12, nreps = 10)
 #' }
 
 rangebreak.linear <- function(species.1, species.2, env, type, f = NULL, model = NULL, model.args = list(), nreps = 99,  nback = 1000, bg.source = "default", low.memory = FALSE, rep.dir = NA, verbose = FALSE, clamp = NULL, ...){

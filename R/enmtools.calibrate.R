@@ -6,6 +6,7 @@
 #' @param env A set of environment layers to be used for optional env space metrics
 #' @param n.background Number of background points to be used for env space metrics
 #' @param recal.methods Numeric or vector specifying which methods the CalibratR package should use for recalibration.   1=hist_scaled, 2=hist_transformed, 3=BBQ_scaled, 4=BBQ_transformed.  Option 5 is disabled by default due to errors.
+#' @param n.cores Number of processor cores CalibratR uses for recalibration.  Defaults to 1.
 #' @param ... Further arguments to be passed to CalibratR's "calibrate" function.
 #'
 #' @return An enmtools.calibrate object containing calibration and classificaction plots, metrics of model calibration, and (optionally) versions of the model that were recalibrated using various methods.
@@ -22,7 +23,7 @@
 #' }
 #' }
 
-enmtools.calibrate <- function(model, recalibrate = FALSE, cuts = 11, env = NA, n.background = 10000, recal.methods = c(1, 2, 3, 4), ...){
+enmtools.calibrate <- function(model, recalibrate = FALSE, cuts = 11, env = NA, n.background = 10000, recal.methods = c(1, 2, 3, 4), n.cores = 1, ...){
 
   assert.extras.this.fun()
 
@@ -101,9 +102,9 @@ enmtools.calibrate <- function(model, recalibrate = FALSE, cuts = 11, env = NA, 
                            ifelse(recal.prob > 1 - eps, recal.prob - stats::runif(length(recal.prob), 0, eps),
                                   recal.prob + stats::runif(length(recal.prob), -eps, eps)))
     }
-    recalibrated.model <- CalibratR::calibrate(this.pa, recal.prob, evaluate_no_CV_error = FALSE, model_idx = recal.methods, ...)
+    recalibrated.model <- CalibratR::calibrate(this.pa, recal.prob, evaluate_no_CV_error = FALSE, model_idx = recal.methods, nCores = n.cores, ...)
     preds <- as.matrix(terra::as.data.frame(model$suitability, xy = TRUE))
-    cal.preds <- CalibratR::predict_calibratR(recalibrated.model$calibration_models, new = preds[, names(model$suitability)])
+    cal.preds <- CalibratR::predict_calibratR(recalibrated.model$calibration_models, new = preds[, names(model$suitability)], nCores = n.cores)
 
     # The Phillips and Elith recalibration should be done here for presence only models
     # Should make it optional with a flag that defaults to TRUE
@@ -141,9 +142,9 @@ enmtools.calibrate <- function(model, recalibrate = FALSE, cuts = 11, env = NA, 
       pred.bg <- suitability.from.data(model, bg.table)
       pred.test <- suitability.from.data(model, test.table)
 
-      pred.p <- CalibratR::predict_calibratR(recalibrated.model$calibration_models, pred.p)
-      pred.bg <- CalibratR::predict_calibratR(recalibrated.model$calibration_models, pred.bg)
-      pred.test <- CalibratR::predict_calibratR(recalibrated.model$calibration_models, pred.test)
+      pred.p <- CalibratR::predict_calibratR(recalibrated.model$calibration_models, pred.p, nCores = n.cores)
+      pred.bg <- CalibratR::predict_calibratR(recalibrated.model$calibration_models, pred.bg, nCores = n.cores)
+      pred.test <- CalibratR::predict_calibratR(recalibrated.model$calibration_models, pred.test, nCores = n.cores)
 
       for(j in names(pred.p)){
         env.training.evaluation[[j]] <- dismo::evaluate(pred.p[[j]], pred.bg[[j]])
@@ -156,9 +157,9 @@ enmtools.calibrate <- function(model, recalibrate = FALSE, cuts = 11, env = NA, 
     }
 
     # Doing recalibration on data from model object (as opposed to whole env)
-    recal.test.p <- CalibratR::predict_calibratR(recalibrated.model$calibration_models, as.numeric(p))
-    recal.train.p <- CalibratR::predict_calibratR(recalibrated.model$calibration_models, as.numeric(train.p))
-    recal.train.a <- CalibratR::predict_calibratR(recalibrated.model$calibration_models, as.numeric(a))
+    recal.test.p <- CalibratR::predict_calibratR(recalibrated.model$calibration_models, as.numeric(p), nCores = n.cores)
+    recal.train.p <- CalibratR::predict_calibratR(recalibrated.model$calibration_models, as.numeric(train.p), nCores = n.cores)
+    recal.train.a <- CalibratR::predict_calibratR(recalibrated.model$calibration_models, as.numeric(a), nCores = n.cores)
 
 
 

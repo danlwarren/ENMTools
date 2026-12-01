@@ -19,7 +19,7 @@ library(ENMTools)
 library(recipes)
 library(ggplot2)
 library(GGally)
-library(DALEXtra)
+set.seed(2282023)
 ```
 
 This vignette is about new feature in ENMTools in version 2.0. It can help for user's migrating from version 1.0, and is also a testing ground for the new features.
@@ -76,11 +76,11 @@ monticola.boost2
 
 An important new feature in ENMTools enabled by `tidymodels` is the ability to use recipes from the `recipes` package with ENMTools. Recipes allow the user to specify data preprocessing steps in the form of a 'recipe'. These steps are then applied to the data before modelling. Importantly, recipes also collect any required information needed to apply the steps to data for which the user want predictions. For example, a common data preprocessing step is to standardise your predictor variables so they all have a common variance, making them easier to compare, with say, the `scale()` function. However, care must be taken when doing this because once the model is fit, you will have to transform any data you want to make predictions on in the same way as the training data. In this case, it would be an easy mistake to make to simply run `scale()` on the data you want predictions for. But this would transform the data using the variance of the data to be predicted, which may be different from the training data. This would make the data for prediction incomparable to the training data and can lead to serious downstream errors. To solve this you have to save the variance of the predictor variables in the training data, and then later use this variance to standardize the prediction data with the same values as the training data. This can become a lot to keep track of, but recipes do this for you. Previously, ENMTools had no way to deal with this situation of data transformation because predictions were made inside the modelling functions. The only way for the user to ensure predictions were being made on data transformed in the same way was to transform the environmental variables in the input raster (since ENMTools draw values for both training and prediction data from this raster). Now you can do arbitrary transformations (or at least, any supported by the `recipes` package), in ENMTools and you can be confident they are applied correctly to training and prediction data. To learn more about recipes, visit https://recipes.tidymodels.org/
 
-Here is an example of using recipes with ENMTools. You can setup a recipe using the `recipe` function, which is applied to an `enmtools.species` object in combination with a raster of environmental variables. You can specify what variables to use from the environmental raster using a formula (see example below). You then apply preprocessing 'steps' to the recipe. Variables you can access in steps are the predictor variables from your input raster. You can refer to all predictor variables using the selector function `all_predictors()`. If you have a mix of numeric and factor variables you may find `all_numeric_predictors()` or `all_factor_predictors()` useful. To see all available selectors see `?recipes::has_role`. Here we will do two common transformation used to improve properties of predictors for machine learning models. We will do a Box-Cox transformation, which attempts to reduce skew in the data and make it more Gaussian-like, then we will standardise. We can then pass the recipe into ENMTools in place of the usual formula (`f` argument). Note that when you make the recipe it needs to know whether you plan to use weights in the ENMTools modelling function. Just pass the same value to the `weights` argument of `recipe()` and the `weights` argument of the modelling function (the default is the same but to make this explicit and avoid future misunderstanding, we explicitly specify the argument here).
+Here is an example of using recipes with ENMTools. You can setup a recipe using the `recipe` function, which is applied to an `enmtools.species` object in combination with a raster of environmental variables. You can specify what variables to use from the environmental raster using a formula (see example below). You then apply preprocessing 'steps' to the recipe. Variables you can access in steps are the predictor variables from your input raster. You can refer to all predictor variables using the selector function `all_predictors()`. If you have a mix of numeric and factor variables you may find `all_numeric_predictors()` or `all_factor_predictors()` useful. To see all available selectors see `?recipes::has_role`. Here we will do two common transformation used to improve properties of predictors for machine learning models. We will do a Yeo-Johnson transformation, which attempts to reduce skew in the data and make it more Gaussian-like (it is a version of the Box-Cox transformation that also works for variables with negative values, such as temperatures below zero), then we will standardise. We can then pass the recipe into ENMTools in place of the usual formula (`f` argument). Note that when you make the recipe it needs to know whether you plan to use weights in the ENMTools modelling function. Just pass the same value to the `weights` argument of `recipe()` and the `weights` argument of the modelling function (the default is the same but to make this explicit and avoid future misunderstanding, we explicitly specify the argument here).
 
 ```{r recipes}
 rec <- recipe(monticola, formula = presence ~ bio1 + bio3 + bio9 + bio12, env = env, weights = "equal") %>%
-  step_BoxCox(all_predictors()) %>%
+  step_YeoJohnson(all_predictors()) %>%
   step_normalize(all_predictors())
 rec
 ```
@@ -92,7 +92,7 @@ prep(rec) %>%
   bake(new_data = NULL)
 ```
 
-`new_data = NULL` tells `bake()` to use the original data set supplied to `prep()` (through `recipe()`). Alternatively, `new_data` can be data for which you want predictions. What is happening here is that `prep()` is recording any necessary data for the transformation, such as the estimated parameters of the Box-Cox transformations, and the means and standard deviations of the data for the normalization. Then `bake()` applies this to data in `new_data` (or the training data if `new_data = NULL`).
+`new_data = NULL` tells `bake()` to use the original data set supplied to `prep()` (through `recipe()`). Alternatively, `new_data` can be data for which you want predictions. What is happening here is that `prep()` is recording any necessary data for the transformation, such as the estimated parameters of the Yeo-Johnson transformations, and the means and standard deviations of the data for the normalization. Then `bake()` applies this to data in `new_data` (or the training data if `new_data = NULL`).
 
 We can see what the transformations have done by comparing to untransformed data:
 
@@ -107,7 +107,7 @@ ggpairs(orig_dat[ , 2:5], progress = FALSE) + ggtitle("Untransformed")
 ggpairs(trans_dat[ , 2:5], progress = FALSE) + ggtitle("Transformed")
 ```
 
-Let's use this in a glm model and a domain model.
+Let's use this in a glm model and a boosted regression tree.
 
 ```{r apply_it1}
 monticola.glm.rec <- enmtools.glm(monticola, env, f = rec, test.prop = 0.2)
@@ -115,50 +115,38 @@ monticola.glm.rec
 ```
 
 ```{r apply_it2}
-monticola.dm <- enmtools.dm(monticola, env, f = rec, test.prop = 0.2)
-monticola.dm
+monticola.boost.rec <- enmtools.tidy(monticola, env, f = rec, model = parsnip::boost_tree("classification"), test.prop = 0.2)
+monticola.boost.rec
 ```
 
 The suitability plots suggest the transformation have been applied correctly to the prediction data since they look very reasonable and as you would expect.
 
-## Explaining any model using model 'explainers'
+Note that Bioclim, DOMAIN, and hypervolume models use a formula or recipe only to select which variables are used, and ignore any transformations or recipe steps.  These methods are traditionally fitted to the environmental variables themselves, and DOMAIN already standardizes each variable by its range at the presence points.  If you want to fit one of these models to transformed variables, such as principal components, transform the environmental layers first and pass the transformed layers as `env`.
 
-DALE is a method that can be used to estimate various ways of 'explaining' a predictive model that works on any kind of model. There is an implementation of the method for `tidymodels`, so we can use it for any model estimated by ENMTools (https://modeloriented.github.io/DALEXtra/index.html). You can read about model explanation in the context of `tidymodels` here: https://www.tmwr.org/explain.html .
+## Variable importance
 
-Here is an example of calculating 'global' explanations for the boosted regression tree we fit above, as well as for a `bioclim` model. The result is a measure of the 'importance' of each variable in the model.
+ENMTools 2.0 can measure how important each variable is to any model, including models fitted with `enmtools.tidy()`, using `enmtools.vip()`.  Two methods are available.  Permutation importance (`method = "permute"`) measures how much model fit (by default, AUC) declines when each variable is randomly shuffled.  SHAP values (`method = "shap"`) measure how much each variable raises or lowers the predicted suitability of each presence point, relative to the study area as a whole.  For GLMs, GAMs, and random forests SHAP values are calculated exactly; for other models, such as the boosted regression tree fitted above, they are estimated with the `kernelshap` package, and `shap.npres` and `shap.nback` limit the number of points used to keep this fast.
 
-```{r boost_explain}
-explainer_boost <- 
-  explain_tidymodels(
-    monticola.boost$model, 
-    data = monticola.boost$analysis.df[ , paste0("bio", 1:19)], 
-    y = as.numeric(as.character(monticola.boost$analysis.df$presence)),
-    label = "boost_tree",
-    verbose = TRUE
-  )
-
-vip_boost <- model_parts(explainer_boost)
-plot(vip_boost)
-
+```{r boost_vip}
+monticola.boost.vip <- enmtools.vip(monticola.boost, method = c("permute", "shap"),
+                                    shap.npres = 50, shap.nback = 50, verbose = FALSE)
+monticola.boost.vip$permute.plot
+monticola.boost.vip$shap.plot
+monticola.boost.vip$per.observation.plot
 ```
-In the boosted regression model, 'bio5' and 'bio13' are the most important variables for understanding the distibution of the monticola species. The origin of the blue bars is the reference point, if the value on the x axis is not far from this then the variable does not explain much (what it means more specifically is that if you permute the variable randomly its predictive power in the model doesn't change much, implying it is not important). The darker blue bars and lines are a boxplot giving some sense of the uncertainty in the importance measure. Let's see how it works for bioclim.
 
-```{r bc_explain}
+The first plot shows the decline in AUC when each variable is permuted, across replicate permutations; variables whose permutation barely changes AUC contribute little to the model.  The second shows the mean absolute SHAP value for each variable, and the third shows the SHAP value for each presence point, colored by the value of that variable at the point, which shows whether high or low values of a variable make presences more or less suitable.
+
+The same function works for presence-only models like Bioclim.
+
+```{r bc_vip}
 monticola.bc <- enmtools.bc(monticola, env, test.prop = 0.2)
-
-explainer_bc <- 
-  explain_tidymodels(
-    monticola.bc$model, 
-    data = monticola.bc$analysis.df[ , paste0("bio", 1:19)], 
-    y = as.numeric(as.character(monticola.bc$analysis.df$presence)),
-    label = "bioclim",
-    verbose = TRUE
-  )
-
-vip_bc <- model_parts(explainer_bc)
-plot(vip_bc)
-
+monticola.bc.vip <- enmtools.vip(monticola.bc, method = c("permute", "shap"),
+                                 shap.npres = 50, shap.nback = 50, verbose = FALSE)
+monticola.bc.vip$permute.plot
+monticola.bc.vip$shap.plot
 ```
-This shows no variable is particularly important since permuting almost any of them does not change their predictive power much. The one exception might be 'bio15', which has some small importance. 
+
+Bear in mind that these models use all 19 bioclimatic variables, many of which are strongly correlated with each other.  When variables are correlated, the model can use them more or less interchangeably, so importance is shared between them and the ranking of variables can change from one run to the next (for instance, with a different split of training and test data).  Rankings are most informative when the predictors are not strongly correlated.
 
 ## Reports

@@ -83,5 +83,15 @@ pb <- permutation.bias(iberolacerta.clade$species$monticola,
                        type = "glm",
                        f = pres ~ bio1 + bio12,
                        nreps = 10)
+
+# Any parsnip classification model can be used with type = "tidy", here a
+# decision tree from the rpart package
+pb.tree <- permutation.bias(iberolacerta.clade$species$monticola,
+                            training.env = euro.worldclim,
+                            transfer.env = euro.worldclim,
+                            type = "tidy",
+                            model = parsnip::decision_tree(mode = "classification"),
+                            f = pres ~ bio1 + bio12,
+                            nreps = 10)
 }
 }

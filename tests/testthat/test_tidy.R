@@ -17,6 +17,7 @@ test_that("enmtools.tidy works with a parsnip model specification", {
   expect_true(inherits(mod$test.evaluation, "ModelEvaluation"))
 
   expect_error(enmtools.tidy(monticola, env, model = "glm", legacy = TRUE), "legacy")
+  expect_error(enmtools.tidy(monticola, env, model = "maxent"), "enmtools.maxent")
   expect_warning(enmtools.tidy(monticola, env, model = "glm", nback = 200, model.args = list(step = TRUE)), "step")
 })
 

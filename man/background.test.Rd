@@ -78,6 +78,12 @@ cyreni$range <- background.raster.buffer(cyreni$presence.points, 100000, euro.wo
 monticola$range <- background.raster.buffer(monticola$presence.points, 100000, euro.worldclim)
 background.test(cyreni, monticola, env = euro.worldclim, type = "glm",
 f = pres ~ bio1 + bio12, nreps = 10)
+
+# Any parsnip classification model can be used with type = "tidy", here a
+# decision tree from the rpart package
+background.test(cyreni, monticola, env = euro.worldclim, type = "tidy",
+model = parsnip::decision_tree(mode = "classification"),
+f = pres ~ bio1 + bio12, nreps = 10)
 }
 }
 \keyword{background}

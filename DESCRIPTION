@@ -28,11 +28,14 @@ Imports:
     raster (>= 3.6.3),
     recipes,
     sp,
-    workflows
+    workflows,
+    methods
 Depends:
     parsnip,
     R (>= 2.10)
 Suggests:
+    reticulate,
+    openssl,
     testthat,
     hypervolume,
     alphahull,
@@ -52,10 +55,9 @@ Suggests:
     viridis,
     progress,
     rmarkdown,
-    torch,
     xgboost,
+    rpart,
     GGally,
-    DALEXtra,
     sf
 Config/testthat/edition: 3
 VignetteBuilder: knitr

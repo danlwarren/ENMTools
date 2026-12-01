@@ -11,6 +11,7 @@ enmtools.calibrate(
   env = NA,
   n.background = 10000,
   recal.methods = c(1, 2, 3, 4),
+  n.cores = 1,
   ...
 )
 }
@@ -26,6 +27,8 @@ enmtools.calibrate(
 \item{n.background}{Number of background points to be used for env space metrics}
 
 \item{recal.methods}{Numeric or vector specifying which methods the CalibratR package should use for recalibration.   1=hist_scaled, 2=hist_transformed, 3=BBQ_scaled, 4=BBQ_transformed.  Option 5 is disabled by default due to errors.}
+
+\item{n.cores}{Number of processor cores CalibratR uses for recalibration.  Defaults to 1.}
 
 \item{...}{Further arguments to be passed to CalibratR's "calibrate" function.}
 }

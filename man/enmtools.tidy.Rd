@@ -38,7 +38,8 @@ enmtools.tidy(
 \item{model}{A character string specifying the desired model, or a \code{parsnip}
 model definition for any model with \code{mode = "classification"}. Default is
 "glm". If a character string, choices are the standard ENMTools models:
-\code{c("glm", "bc", "dm", "dm.dismo", "gam", "rf", "rf.ranger", "maxnet", "hypervolume")}}
+\code{c("glm", "bc", "dm", "dm.dismo", "gam", "rf", "rf.ranger", "maxnet", "hypervolume", "tabpfn")}.
+Java Maxent models are not fitted through \code{enmtools.tidy()}; use \code{\link[=enmtools.maxent]{enmtools.maxent()}} instead.}
 
 \item{test.prop}{Proportion of data to withhold randomly for model evaluation, or "block" for spatially structured evaluation.}
 

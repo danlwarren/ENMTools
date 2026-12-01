@@ -67,6 +67,18 @@ cyreni$range <- background.raster.buffer(cyreni$presence.points, 100000, euro.wo
 monticola$range <- background.raster.buffer(monticola$presence.points, 100000, euro.worldclim)
 identity.test(cyreni, monticola, env = euro.worldclim, type = "glm",
 f = pres ~ bio1 + bio12, nreps = 10)
+
+# Any parsnip classification model can be used with type = "tidy", here a
+# decision tree from the rpart package
+identity.test(cyreni, monticola, env = euro.worldclim, type = "tidy",
+model = parsnip::decision_tree(mode = "classification"),
+f = pres ~ bio1 + bio12, nreps = 10)
+
+# Arguments for the model specification can be passed with model.args
+identity.test(cyreni, monticola, env = euro.worldclim, type = "tidy",
+model = parsnip::decision_tree(mode = "classification"),
+model.args = list(tree_depth = 3),
+f = pres ~ bio1 + bio12, nreps = 10)
 }
 }
 \keyword{enmtools}

@@ -24,6 +24,7 @@ globalVariables(c("f", "predict", "value", "x", "Importance", "Variable", "crds"
 
   make.pres.only.sdm()
   make.maxnet.sdm()
+  make.tabpfn.sdm()
 
 }
 

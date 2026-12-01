@@ -1,3 +1,49 @@
+ENMTools 2.x
+============
+
+ENMTools 2.0.0
+--------------
+
+### New features
+
+- All models except Java Maxent are now fitted through tidymodels, using the new `enmtools.tidy()` function.  Any parsnip classification model can be used for species distribution modeling, and a tidymodels recipe can be passed in place of a formula.
+- `type = "tidy"` for `identity.test()`, `background.test()`, `rangebreak.linear()`, `rangebreak.blob()`, `rangebreak.ribbon()`, `permutation.bias()`, and `enmtools.aoc()`, with new `model` and `model.args` arguments for passing a parsnip model specification.
+- New `enmtools.maxnet()` for Maxnet models.
+- `enmtools.hypervolume()` re-enabled.
+- New `enmtools.tabpfn()` for TabPFN models, through Python.
+- New `permutation.bias()` function for measuring error around the null expectation when transferring models.
+- `enmtools.vip()` calculates permutation importance and SHAP values internally, using exact SHAP values for GLMs and GAMs, TreeSHAP for random forests, and kernelshap for other models.  It no longer depends on vip, pdp, or fastshap.
+- `enmtools.dm()` now uses the DOMAIN algorithm described by Carpenter et al. (1993).  Use `dismo = TRUE` for dismo's implementation, as in earlier versions of ENMTools.
+- `predict()` uses the clamping setting the model was fitted with.
+- Plot titles name the type of model.
+- New `n.cores` argument for `enmtools.calibrate()`.
+- New `weights` argument for `enmtools.rf.ranger()`.
+
+### Changes to default behavior
+
+- Bioclim, DOMAIN, and hypervolume models are no longer clamped by default, since their suitability already declines outside the range of the presence points.  With `clamp = TRUE` they are clamped to the range of the presence points.  The hypothesis tests follow the same default.
+- Bioclim, DOMAIN, and hypervolume models use a formula or recipe only to select variables.  Transformations, interactions, and recipe steps are ignored, with a warning.
+- `enmtools.rf.ranger()` weights presences and background equally by default.  Use `weights = "none"` to reproduce earlier versions.
+- `moses.list()` fits all models without weights, so that their AICs can be compared, and no longer accepts `weights` or `test.prop`.
+- `enmtools.hypervolume()` uses all of the hypervolume's random points for prediction by default (`reduction.factor = 1`), so predictions are repeatable, and uses the hypervolume package's default for `samples.per.point`.
+- Function and argument names use dot case throughout (e.g. `model.args`, `shap.method`).
+
+### Removed
+
+- The `step` argument to `enmtools.glm()` and `moses.list()`.  Stepwise model selection is no longer available.
+- The `legacy` argument.
+
+### Bug Fixes
+
+- `enmtools.calibrate()` jitters tied predictions before recalibration, which previously failed for models such as Bioclim and ranger.
+- `enmtools.calibrate()` no longer transforms probabilities twice for presence-background models.
+- Presence-only models were trained on all points instead of presences only.
+- `enmtools.rf.ranger()` used the randomForest engine.
+- Arguments to `enmtools.gam()` were ignored.
+- `weights` and `eval` were ignored by `enmtools.glm()`.
+- `moses.list()` read AIC from the wrong component of the fitted model.
+- Predictions from `predict()` with `clamp = FALSE` failed for several model types.
+
 ENMTools 1.x
 ============
 

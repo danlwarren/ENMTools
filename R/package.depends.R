@@ -78,6 +78,7 @@ find.extras <- function(funs = NULL) {
                   `enmtools.maxnet` = "maxnet",
                   `enmtools.rf` = "randomForest",
                   `enmtools.rf.ranger` = "ranger",
+                  `enmtools.tabpfn` = "reticulate",
                   `enmtools.tidy` = "tidymodels",
                   `enmtools.vip` = c("reshape2", "viridis"),
                   `enmtools.vip.kernelshap` = "kernelshap",

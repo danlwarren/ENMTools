@@ -79,6 +79,12 @@ ribbon <- enmtools.species(species.name = "ribbon", presence.points = p, backgro
 
 rangebreak.ribbon(cyreni, aranica, ribbon = ribbon, env = euro.worldclim,
 type = "glm", f= pres ~ bio1 + bio12, nreps = 10)
+
+# Any parsnip classification model can be used with type = "tidy", here a
+# decision tree from the rpart package
+rangebreak.ribbon(cyreni, aranica, ribbon = ribbon, env = euro.worldclim,
+type = "tidy", model = parsnip::decision_tree(mode = "classification"),
+f = pres ~ bio1 + bio12, nreps = 10)
 }
 }
 \keyword{barrier}
