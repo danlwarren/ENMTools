@@ -250,6 +250,33 @@ test_that("backwards compatability works", {
 })
 
 
+test_that("x and y attribute columns in points don't break fitting or plotting", {
+  # The x and y columns here are made up, and deliberately don't match the real coordinates
+  add.xy <- function(pts){
+    pts$x <- terra::crds(pts)[,1] + 1
+    pts$y <- terra::crds(pts)[,2] + 1
+    pts
+  }
+  bg <- terra::spatSample(euro.worldclim[[1]], 200, na.rm = TRUE, as.points = TRUE)
+  bg <- terra::vect(terra::crds(bg), crs = terra::crs(cyreni$presence.points))
+
+  pres.only <- cyreni
+  pres.only$presence.points <- add.xy(cyreni$presence.points)
+
+  pres.and.bg <- pres.only
+  pres.and.bg$background.points <- add.xy(bg)
+
+  for(this.species in list(pres.only, pres.and.bg)){
+    model <- enmtools.glm(this.species, euro.worldclim, f = pres ~ bio1 + bio9, test.prop = 0.2)
+    plot.data <- ggplot2::ggplot_build(plot(model))$data
+    plotted <- rbind(plot.data[[2]][,c("x", "y")], plot.data[[3]][,c("x", "y")])
+    expected <- terra::crds(cyreni$presence.points)
+    expect_equal(sort(plotted$x), sort(expected[,1]), ignore_attr = TRUE)
+    expect_equal(sort(plotted$y), sort(expected[,2]), ignore_attr = TRUE)
+  }
+})
+
+
 #' Geographic space metrics and visualization
 #'
 #'

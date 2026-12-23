@@ -39,7 +39,7 @@ check.points <- function(pts, name = "input") {
     pts <- reformat.latlon(pts)
     pts <- terra::vect(as.matrix(pts), crs = "EPSG:4326")
   }
-  pts
+  pts[ , !(names(pts) %in% c("x", "y"))]
 }
 
 check.raster <- function(rst, name = "input") {
