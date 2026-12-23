@@ -249,6 +249,67 @@ test_that("backwards compatability works", {
   expect_enmtools_model(cyreni.glm.raster2)
 })
 
+test_that("model plotting handles x and y attribute columns in test.data", {
+  cyreni.dm <- enmtools.dm(cyreni, euro.worldclim, test.prop = 0.2)
+  cyreni.bc <- enmtools.bc(cyreni, euro.worldclim, test.prop = 0.2)
+  cyreni.glm <- enmtools.glm(cyreni, euro.worldclim, f = pres ~ bio1 + bio9, test.prop = 0.2)
+
+  coords <- as.data.frame(terra::crds(cyreni.glm$test.data))
+  test.vect.xy <- terra::vect(coords, geom = c("x", "y"), keepgeom = TRUE,
+                              crs = terra::crs(cyreni.glm$test.data))
+
+  # Ensure geometry coordinates win even when attribute columns named x/y have different values
+  test.vect.conflict <- terra::vect(
+    data.frame(lon = coords$x, lat = coords$y, x = 0, y = 0),
+    geom = c("lon", "lat"),
+    crs = terra::crs(cyreni.glm$test.data)
+  )
+
+  # Single colliding column ("x" only)
+  test.vect.x <- terra::vect(
+    data.frame(lon = coords$x, lat = coords$y, x = 0),
+    geom = c("lon", "lat"),
+    crs = terra::crs(cyreni.glm$test.data)
+  )
+
+  models <- list(cyreni.dm, cyreni.bc, cyreni.glm)
+  if (requireNamespace("mgcv", quietly = TRUE)) {
+    models <- c(models, list(enmtools.gam(cyreni, euro.worldclim, f = pres ~ bio1 + bio9, test.prop = 0.2)))
+  }
+  if (requireNamespace("randomForest", quietly = TRUE)) {
+    suppressWarnings(
+      models <- c(models, list(enmtools.rf(cyreni, euro.worldclim, f = pres ~ bio1 + bio9, test.prop = 0.2)))
+    )
+  }
+  if (requireNamespace("ranger", quietly = TRUE)) {
+    models <- c(models, list(enmtools.rf.ranger(cyreni, euro.worldclim, f = pres ~ bio1 + bio9, test.prop = 0.2)))
+  }
+  cyreni.mx <- cyreni.bc
+  class(cyreni.mx) <- c("enmtools.maxent", "enmtools.model")
+  models <- c(models, list(cyreni.mx))
+
+  for (m in models) {
+    m$test.data <- test.vect.xy
+    p <- plot(m)
+    expect_s3_class(p, "ggplot")
+    built <- ggplot2::ggplot_build(p)
+    expect_equal(nrow(built$data[[3]]), nrow(coords))
+
+    m$test.data <- test.vect.conflict
+    built.conflict <- ggplot2::ggplot_build(plot(m))
+    expect_equal(built.conflict$data[[3]]$x, coords$x)
+    expect_equal(built.conflict$data[[3]]$y, coords$y)
+
+    m$test.data <- test.vect.x
+    built.x <- ggplot2::ggplot_build(plot(m))
+    expect_equal(nrow(built.x$data[[3]]), nrow(coords))
+
+    m$test.data <- test.vect.xy[0, ]
+    built.empty <- ggplot2::ggplot_build(plot(m))
+    expect_equal(nrow(built.empty$data[[3]]), 0)
+  }
+})
+
 
 #' Geographic space metrics and visualization
 #'

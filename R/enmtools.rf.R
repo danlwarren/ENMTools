@@ -410,7 +410,6 @@ plot.enmtools.rf <- function(x, ...){
 
   suit.points <- data.frame(rasterToPoints2(x$suitability))
   colnames(suit.points) <- c("x", "y", "Suitability")
-  test <- terra::as.data.frame(x$test.data, geom = "XY")
 
   suit.plot <- ggplot(data = suit.points, aes(y = .data$y, x = .data$x)) +
     geom_raster(aes(fill = .data$Suitability)) +
@@ -420,6 +419,7 @@ plot.enmtools.rf <- function(x, ...){
                pch = 21, fill = "white", color = "black", size = 2)
 
   if(inherits(x$test.data, "SpatVector")){
+    test <- test_data_to_df(x$test.data)
     suit.plot <- suit.plot + geom_point(data = test,  aes(y = .data$y, x = .data$x),
                                         pch = 21, fill = "green", color = "black", size = 2)
   }

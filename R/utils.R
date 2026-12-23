@@ -26,6 +26,20 @@ make_analysis.df <- function(species) {
   analysis.df
 }
 
+#' Convert test.data SpatVector to a data frame with unique coordinate column names
+#' @param test.data A SpatVector of test points
+test_data_to_df <- function(test.data) {
+  if (!inherits(test.data, "SpatVector") || nrow(test.data) == 0) {
+    return(data.frame(x = numeric(0), y = numeric(0)))
+  }
+  test <- terra::as.data.frame(test.data, geom = "XY")
+  if (anyDuplicated(colnames(test))) {
+    # Rename earlier attribute columns that collide with geometry "x"/"y" columns
+    colnames(test) <- rev(make.unique(rev(colnames(test))))
+  }
+  test
+}
+
 
 check.points <- function(pts, name = "input") {
   if(!inherits(pts, "SpatVector")) {
