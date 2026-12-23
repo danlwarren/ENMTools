@@ -12,7 +12,7 @@ License: GPL-2
 RoxygenNote: 7.3.3
 URL: https://github.com/danlwarren/ENMTools
 BugReports: https://github.com/danlwarren/ENMTools/issues
-Imports: knitr, ggplot2, gridExtra, lhs, magrittr, ENMeval,
+Imports: methods, knitr, ggplot2, gridExtra, lhs, magrittr, ENMeval,
         spatstat.geom, spatstat.random, ggpubr, forcats, terra, raster
         (>= 3.6.3)
 Depends: dismo, R (>= 2.10)

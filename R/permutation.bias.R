@@ -39,13 +39,13 @@
 #' @examples
 #' \donttest{
 #' monticola.glm <- enmtools.glm(iberolacerta.clade$species$monticola,
-#'                               training.env = euro.worldclim,
+#'                               env = euro.worldclim,
 #'                               f = pres ~ bio1 + bio12,
 #'                               test.prop = 0.2)
 #' pb <- permutation.bias(iberolacerta.clade$species$monticola,
 #'                        monticola.glm,
 #'                        training.env = euro.worldclim,
-#'                        transfer.training.env = euro.worldclim,
+#'                        transfer.env = euro.worldclim,
 #'                        nreps = 10)
 #' }
 

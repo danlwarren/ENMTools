@@ -7,11 +7,12 @@
 permutation.bias(
   species,
   model,
-  env,
+  training.env,
   transfer.env,
   nreps = 100,
   bias = NULL,
   buffer.width = NULL,
+  pa.threshold = "empirical",
   verbose = FALSE,
   ...
 )
@@ -21,7 +22,7 @@ permutation.bias(
 
 \item{model}{A fitted enmtools.model object}
 
-\item{env}{A SpatRaster of the training environment}
+\item{training.env}{A SpatRaster of the training environment}
 
 \item{transfer.env}{A SpatRaster of the transfer environment}
 
@@ -34,7 +35,9 @@ estimated sampling intensity in each grid cell.}
 \item{buffer.width}{Optional numeric. If provided, background points for
 each replicate are drawn from circular buffers of this radius around the
 resampled presence points, intersected with the bias layer (if provided).
-Units match the CRS of env.}
+Units match the CRS of training.env.}
+
+\item{pa.threshold}{Controls which MSS threshold is used to binarize replicate projections. "empirical" (default) applies the threshold from the fitted empirical model to all replicates, matching the approach in Warren et al. (2021). "replicate" calculates a separate threshold for each replicate from its own training evaluation.}
 
 \item{verbose}{Controls printing of progress messages. Defaults to FALSE.}
 
@@ -43,8 +46,7 @@ building replicate models (e.g., f, test.prop, clamp).}
 }
 \value{
 An enmtools.permutation.bias object containing empirical and
-  replicate statistics, p-values, mean and variance change rasters, and
-  summary plots.
+  replicate statistics, mean and variance change rasters, and summary plots.
 }
 \description{
 Implements a permutation test for the effects of sampling bias on ENM
@@ -69,9 +71,8 @@ monticola.glm <- enmtools.glm(iberolacerta.clade$species$monticola,
                               test.prop = 0.2)
 pb <- permutation.bias(iberolacerta.clade$species$monticola,
                        monticola.glm,
-                       env = euro.worldclim,
+                       training.env = euro.worldclim,
                        transfer.env = euro.worldclim,
-                       nreps = 10,
-                       f = pres ~ bio1 + bio12)
+                       nreps = 10)
 }
 }
