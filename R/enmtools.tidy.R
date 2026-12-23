@@ -41,6 +41,8 @@ enmtools.tidy <- function(species, env, f = NULL, model = "glm", test.prop = 0, 
 
   notes <- NULL
 
+  species <- check.species(species)
+
   if(is.character(model) && model %in% c("maxent", "mx")){
     stop("Java Maxent models are not fitted through enmtools.tidy().  Use enmtools.maxent() instead, or model = \"maxnet\" for Maxnet models.", call. = FALSE)
   }
